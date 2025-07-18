@@ -13,8 +13,7 @@
   "description": "",
   "dependencies": {
     "dotenv": "^17.2.0",
-    "figma-api": "^2.0.2-beta",
-    "style-dictionary": "^5.0.1"
+    "figma-api": "^2.0.2-beta"
   },
   "devDependencies": {
     "nodemon": "^3.1.10"
