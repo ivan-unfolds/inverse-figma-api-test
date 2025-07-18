@@ -107,6 +107,49 @@ function formatHierarchicalOutput(tokenResults, options = {}) {
   return output;
 }
 
+// Function to format JSON output with resolved token values
+function formatJSONOutput(tokenResults) {
+  const resolver = createTokenResolver();
+  const result = {};
+  
+  tokenResults.forEach((item) => {
+    const nodeId = item.node.id;
+    const tokens = {};
+    
+    // Process each token and resolve its value
+    Object.entries(item.tokens).forEach(([key, value]) => {
+      let tokenName = value;
+      let resolvedValue = value;
+      
+      // Strip surrounding quotes if they exist
+      if (typeof value === 'string' && value.startsWith('"') && value.endsWith('"')) {
+        tokenName = value.slice(1, -1);
+      }
+      
+      // Try to resolve the token value
+      if (typeof tokenName === 'string') {
+        const resolved = resolver.resolve(tokenName);
+        if (resolved !== null) {
+          resolvedValue = resolved;
+        }
+      }
+      
+      tokens[key] = {
+        name: tokenName,
+        value: resolvedValue
+      };
+    });
+    
+    result[nodeId] = {
+      name: item.node.name,
+      type: item.node.type,
+      tokens: tokens
+    };
+  });
+  
+  return result;
+}
+
 let FILE_KEY, NODE_ID;
 
 // Check if we have any arguments
@@ -122,6 +165,7 @@ if (args.length === 0) {
   console.error("  --debug       Show raw plugin data in addition to hierarchical token output");
   console.error("  --resolve     Show resolved token values (original → resolved)");
   console.error("  --resolve-only Show only resolved token values");
+  console.error("  --json        Output as JSON format with node ID mapping");
   process.exit(1);
 }
 
@@ -176,9 +220,14 @@ if (urlString.startsWith('http')) {
 
 (async () => {
   try {
-    console.log(`\n🔍 Fetching node data...`);
-    console.log(`File: ${FILE_KEY}`);
-    console.log(`Node: ${NODE_ID}\n`);
+    // Only show progress messages if not in JSON mode
+    const isJsonMode = process.argv.includes('--json');
+    
+    if (!isJsonMode) {
+      console.log(`\n🔍 Fetching node data...`);
+      console.log(`File: ${FILE_KEY}`);
+      console.log(`Node: ${NODE_ID}\n`);
+    }
     
     // Fetch the specific node and all its children
     const response = await api.getFileNodes(
@@ -194,20 +243,28 @@ if (urlString.startsWith('http')) {
       const nodeData = response.nodes[NODE_ID];
       const node = nodeData.document;
       
-      console.log(`✅ Found node: ${node.name}`);
-      console.log(`Type: ${node.type}`);
+      if (!isJsonMode) {
+        console.log(`✅ Found node: ${node.name}`);
+        console.log(`Type: ${node.type}`);
+      }
       
       // Process the node and all its children for tokens
       const tokenResults = processNodeForTokens(node);
       
-      // Determine output options based on command line flags
-      const outputOptions = {
-        showResolved: process.argv.includes('--resolve') || process.argv.includes('--resolve-only'),
-        resolvedOnly: process.argv.includes('--resolve-only')
-      };
-      
-      // Display hierarchical token output
-      console.log(formatHierarchicalOutput(tokenResults, outputOptions));
+      // Check if JSON output is requested
+      if (process.argv.includes('--json')) {
+        const jsonOutput = formatJSONOutput(tokenResults);
+        console.log(JSON.stringify(jsonOutput, null, 2));
+      } else {
+        // Determine output options based on command line flags
+        const outputOptions = {
+          showResolved: process.argv.includes('--resolve') || process.argv.includes('--resolve-only'),
+          resolvedOnly: process.argv.includes('--resolve-only')
+        };
+        
+        // Display hierarchical token output
+        console.log(formatHierarchicalOutput(tokenResults, outputOptions));
+      }
       
       // Also show raw plugin data if requested (for debugging)
       if (process.argv.includes('--debug')) {
